@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>INFO LEXNO</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  body {
+    min-height: 100vh;
+    background: #0a0a0f;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* ===== VIDEO LATAR FULLSCREEN ===== */
+  .bg-video {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    min-width: 100%;
+    min-height: 100%;
+    width: auto;
+    height: auto;
+    transform: translate(-50%, -50%);
+    object-fit: cover;
+    z-index: 0;
+    filter: brightness(0.55) saturate(1.1);
+  }
+
+  .bg-overlay {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at 50% 30%, rgba(0,0,0,0.25), rgba(0,0,0,0.55) 80%);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .bg-play {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.5);
+    cursor: pointer;
+    z-index: 2;
+  }
+
+  .bg-play.show { display: flex; }
+
+  .bg-play svg {
+    width: 70px;
+    height: 70px;
+    fill: #fff;
+    opacity: 0.9;
+    filter: drop-shadow(0 0 20px rgba(255,255,255,0.7));
+    transition: transform 0.2s ease;
+  }
+
+  .bg-play:hover svg { transform: scale(1.1); }
+
+  /* ===== LOADING SCREEN ===== */
+  .loader {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    background: rgba(10, 10, 15, 0.95);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    transition: opacity 0.6s ease, visibility 0.6s ease;
+  }
+
+  .loader.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .loader-logo {
+    position: relative;
+    width: 130px;
+    height: 130px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .loader-logo::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.1);
+    border-top-color: rgba(255, 255, 255, 0.95);
+    border-right-color: rgba(255, 255, 255, 0.5);
+    animation: spin 1.2s linear infinite;
+  }
+
+  .loader-logo::after {
+    content: '';
+    position: absolute;
+    inset: -22px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.06);
+    border-bottom-color: rgba(255, 255, 255, 0.5);
+    animation: spinReverse 2s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spinReverse { to { transform: rotate(-360deg); } }
+
+  .logo-circle {
+    position: relative;
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    box-shadow:
+      0 0 35px rgba(255, 255, 255, 0.35),
+      inset 0 0 20px rgba(0, 0, 0, 0.3);
+    background: linear-gradient(135deg, #1a1a2e, #2a1a4e);
+    animation: pulseLogo 2s ease-in-out infinite;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  @keyframes pulseLogo {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+  }
+
+  .logo-circle img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .logo-fallback {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: #fff;
+    background: linear-gradient(135deg, #2a1a4e, #1a1a2e);
+    text-shadow: 0 0 15px rgba(192, 132, 252, 0.9);
+  }
+
+  .logo-circle.error img { display: none; }
+  .logo-circle.error .logo-fallback { display: flex; }
+
+  .loader-text {
+    font-size: 14px;
+    letter-spacing: 4px;
+    color: rgba(255, 255, 255, 0.85);
+    font-weight: 600;
+    text-transform: uppercase;
+    animation: blink 1.5s ease-in-out infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .loader-bar {
+    width: 180px;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .loader-bar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -40%;
+    width: 40%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent);
+    border-radius: 10px;
+    animation: loading 1.4s ease-in-out infinite;
+  }
+
+  @keyframes loading {
+    0% { left: -40%; }
+    100% { left: 100%; }
+  }
+
+  /* ===== CONTAINER KACA ===== */
+  .container {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    max-width: 420px;
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(40px) saturate(180%);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    border-radius: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow:
+      0 8px 40px rgba(0, 0, 0, 0.5),
+      inset 0 1px 1px rgba(255, 255, 255, 0.5);
+    padding: 22px 22px 28px;
+    overflow: hidden;
+  }
+
+  .container::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 45%;
+    background: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, transparent 100%);
+    pointer-events: none;
+    border-radius: 30px 30px 0 0;
+  }
+
+  /* ===== BANNER VIDEO ATAS ===== */
+  .banner {
+    position: relative;
+    width: 100%;
+    border-radius: 20px;
+    overflow: hidden;
+    margin-bottom: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    box-shadow:
+      0 6px 25px rgba(0, 0, 0, 0.4),
+      inset 0 1px 1px rgba(255, 255, 255, 0.5);
+    background: rgba(255, 255, 255, 0.08);
+    aspect-ratio: 16 / 9;
+  }
+
+  .banner video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .banner::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, transparent 40%, rgba(0,0,0,0.25) 100%);
+    pointer-events: none;
+    border-radius: 20px;
+  }
+
+  .title {
+    text-align: center;
+    margin-bottom: 24px;
+    position: relative;
+  }
+
+  .title h1 {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    background: linear-gradient(90deg, #ffffff, #e0d4ff, #a5f3fc);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-shadow: 0 0 35px rgba(192, 132, 252, 0.7);
+  }
+
+  .title p {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.7);
+    margin-top: 6px;
+    letter-spacing: 3px;
+  }
+
+  .card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 18px;
+    backdrop-filter: blur(25px) saturate(170%);
+    -webkit-backdrop-filter: blur(25px) saturate(170%);
+    box-shadow:
+      0 4px 20px rgba(0, 0, 0, 0.15),
+      inset 0 1px 1px rgba(255, 255, 255, 0.6),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.15);
+    text-decoration: none;
+    color: #fff;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+    transition: left 0.6s ease;
+  }
+
+  .card:hover {
+    background: rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.6);
+    transform: translateY(-3px);
+    box-shadow:
+      0 12px 30px rgba(0, 0, 0, 0.25),
+      inset 0 1px 1px rgba(255, 255, 255, 0.75);
+  }
+
+  .card:hover::before { left: 100%; }
+  .card:active { transform: scale(0.98); }
+
+  .icon {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.5);
+  }
+
+  .icon svg { width: 24px; height: 24px; fill: #fff; }
+
+  .icon.wa {
+    background: rgba(37, 211, 102, 0.25);
+    border-color: rgba(37, 211, 102, 0.5);
+  }
+
+  .card-text { flex: 1; }
+
+  .card-text .label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: rgba(255, 255, 255, 0.75);
+    margin-bottom: 3px;
+  }
+
+  .card-text .name {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .arrow {
+    width: 20px;
+    height: 20px;
+    fill: rgba(255, 255, 255, 0.75);
+    transition: transform 0.3s ease;
+  }
+
+  .card:hover .arrow {
+    transform: translateX(4px);
+    fill: #fff;
+  }
+
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent);
+    margin: 20px 0;
+  }
+
+  /* ===== TOMBOL ORDER ===== */
+  .order-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 16px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    border-radius: 18px;
+    color: #fff;
+    font-weight: 600;
+    font-size: 14px;
+    text-decoration: none;
+    position: relative;
+    overflow: hidden;
+    backdrop-filter: blur(25px) saturate(170%);
+    -webkit-backdrop-filter: blur(25px) saturate(170%);
+    box-shadow:
+      0 4px 20px rgba(0, 0, 0, 0.15),
+      inset 0 1px 1px rgba(255, 255, 255, 0.6);
+    transition: all 0.3s ease;
+    cursor: pointer;
+  }
+
+  .order-btn::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+    transition: left 0.6s ease;
+  }
+
+  .order-btn:hover {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.8);
+    transform: translateY(-3px);
+    box-shadow:
+      0 12px 30px rgba(0, 0, 0, 0.25),
+      inset 0 1px 1px rgba(255, 255, 255, 0.8);
+  }
+
+  .order-btn:hover::before { left: 100%; }
+  .order-btn:active { transform: scale(0.98); }
+
+  .order-btn .badge {
+    font-size: 9px;
+    padding: 3px 8px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #22c55e, #10b981);
+    color: #fff;
+    font-weight: 700;
+    letter-spacing: 1px;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.75; transform: scale(1.06); }
+  }
+
+  .order-btn svg { width: 20px; height: 20px; fill: #fff; }
+
+  .footer {
+    text-align: center;
+    margin-top: 22px;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.6);
+    letter-spacing: 1px;
+  }
+
+  .footer span {
+    color: rgba(255, 255, 255, 0.95);
+    font-weight: 600;
+  }
+
+  .container > * {
+    animation: fadeUp 0.6s ease backwards;
+  }
+  .container > *:nth-child(1) { animation-delay: 0.05s; }
+  .container > *:nth-child(2) { animation-delay: 0.15s; }
+  .container > *:nth-child(3) { animation-delay: 0.25s; }
+  .container > *:nth-child(4) { animation-delay: 0.35s; }
+  .container > *:nth-child(5) { animation-delay: 0.45s; }
+  .container > *:nth-child(6) { animation-delay: 0.55s; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ===== FITUR MUSIK ===== */
+  .music-player {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 50px;
+    backdrop-filter: blur(25px) saturate(170%);
+    -webkit-backdrop-filter: blur(25px) saturate(170%);
+    box-shadow:
+      0 4px 20px rgba(0, 0, 0, 0.3),
+      inset 0 1px 1px rgba(255, 255, 255, 0.5);
+    color: #fff;
+    transition: all 0.3s ease;
+  }
+
+  .music-player:hover {
+    background: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.55);
+    transform: translateY(-3px);
+  }
+
+  .music-toggle {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    background: rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    padding: 0;
+    position: relative;
+  }
+
+  .music-toggle:hover {
+    background: rgba(255, 255, 255, 0.3);
+    transform: scale(1.08);
+  }
+
+  /* Ring berdenyut saat musik muter */
+  .music-toggle.playing {
+    background: linear-gradient(135deg, rgba(34, 197, 94, 0.5), rgba(16, 185, 129, 0.3));
+    border-color: rgba(34, 197, 94, 0.8);
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+    animation: musicPulse 1.5s infinite;
+  }
+
+  @keyframes musicPulse {
+    0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+    70% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+  }
+
+  .music-toggle svg {
+    width: 20px;
+    height: 20px;
+    fill: #fff;
+  }
+
+  .music-toggle .pause-icon { display: none; }
+  .music-toggle.playing .play-icon { display: none; }
+  .music-toggle.playing .pause-icon { display: block; }
+
+  .music-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 120px;
+  }
+
+  .music-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: #fff;
+    text-transform: uppercase;
+  }
+
+  .music-progress {
+    width: 100%;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .music-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #22c55e, #10b981);
+    border-radius: 10px;
+    transition: width 0.1s linear;
+  }
+
+  .music-time {
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.6);
+    letter-spacing: 0.5px;
+  }
+
+  /* Notifikasi "Tap untuk putar musik" */
+  .music-hint {
+    position: fixed;
+    bottom: 90px;
+    right: 20px;
+    z-index: 101;
+    padding: 10px 16px;
+    background: rgba(34, 197, 94, 0.25);
+    border: 1px solid rgba(34, 197, 94, 0.6);
+    border-radius: 50px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.4s ease;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .music-hint.show {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .music-hint svg {
+    width: 16px;
+    height: 16px;
+    fill: #fff;
+  }
+
+  @media (max-width: 480px) {
+    .music-player {
+      bottom: 12px;
+      right: 12px;
+      padding: 10px 12px;
+      gap: 8px;
+    }
+    .music-info {
+      min-width: 90px;
+    }
+    .music-toggle {
+      width: 36px;
+      height: 36px;
+      min-width: 36px;
+    }
+    .music-hint {
+      bottom: 80px;
+      right: 12px;
+      font-size: 11px;
+      padding: 8px 12px;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ===== LOADING SCREEN ===== -->
+  <div class="loader" id="loader">
+    <div class="loader-logo">
+      <div class="logo-circle" id="logoCircle">
+        <img id="logoImg"
+             src="https://files.catbox.moe/tjfte4.png"
+             alt="Lexno Logo"
+             crossorigin="anonymous"
+             referrerpolicy="no-referrer">
+        <div class="logo-fallback">LEXNO</div>
+      </div>
+    </div>
+    <div class="loader-text">Loading...</div>
+    <div class="loader-bar"></div>
+  </div>
+
+  <!-- VIDEO LATAR FULLSCREEN -->
+  <video id="bgVideo" class="bg-video" autoplay muted loop playsinline preload="auto">
+    <source src="https://files.catbox.moe/8xmcwa.mp4" type="video/mp4">
+  </video>
+  <div class="bg-overlay"></div>
+
+  <div class="bg-play" id="bgPlay">
+    <svg viewBox="0 0 24 24">
+      <path d="M8 5v14l11-7z"/>
+    </svg>
+  </div>
+
+  <!-- ===== FITUR MUSIK ===== -->
+  <div class="music-hint" id="musicHint">
+    <svg viewBox="0 0 24 24">
+      <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+    </svg>
+    <span>Tap untuk putar musik</span>
+  </div>
+
+  <div class="music-player">
+    <button class="music-toggle" id="musicToggle" title="Play / Pause">
+      <svg class="play-icon" viewBox="0 0 24 24">
+        <path d="M8 5v14l11-7z"/>
+      </svg>
+      <svg class="pause-icon" viewBox="0 0 24 24">
+        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+      </svg>
+    </button>
+    <div class="music-info">
+      <div class="music-title">LEXNO MUSIC</div>
+      <div class="music-progress">
+        <div class="music-progress-fill" id="musicProgressFill"></div>
+      </div>
+      <div class="music-time" id="musicTime">0:00 / 0:00</div>
+    </div>
+    <audio id="bgMusic" loop preload="auto" crossorigin="anonymous">
+      <source src="https://files.catbox.moe/j8lh4e.mp3" type="audio/mpeg">
+    </audio>
+  </div>
+
+  <div class="container">
+
+    <!-- BANNER VIDEO ATAS -->
+    <div class="banner">
+      <video autoplay muted loop playsinline preload="auto">
+        <source src="https://files.catbox.moe/mbyxsr.mp4" type="video/mp4">
+      </video>
+    </div>
+
+    <div class="title">
+      <h1>INFO LEXNO</h1>
+      <p>SALURAN RESMI</p>
+    </div>
+
+    <a href="https://whatsapp.com/channel/0029VbDuyNLHwXbBKriWal31" target="_blank" class="card">
+      <div class="icon wa">
+        <svg viewBox="0 0 24 24">
+          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
+        </svg>
+      </div>
+      <div class="card-text">
+        <div class="label">Saluran</div>
+        <div class="name">INFO LEXNO</div>
+      </div>
+      <svg class="arrow" viewBox="0 0 24 24">
+        <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/>
+      </svg>
+    </a>
+
+    <a href="https://whatsapp.com/channel/0029Vb8gLEP1yT1zKXwOOr1C" target="_blank" class="card">
+      <div class="icon wa">
+        <svg viewBox="0 0 24 24">
+          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
+        </svg>
+      </div>
+      <div class="card-text">
+        <div class="label">Saluran</div>
+        <div class="name">SL BAGI-BAGI APK</div>
+      </div>
+      <svg class="arrow" viewBox="0 0 24 24">
+        <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/>
+      </svg>
+    </a>
+
+    <div class="divider"></div>
+
+    <!-- TOMBOL ORDER -->
+    <a href="https://prem-apkk.vercel.app/" target="_blank" class="order-btn">
+      <svg viewBox="0 0 24 24">
+        <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/>
+      </svg>
+      <span>ORDER LEXNO</span>
+      <span class="badge">ORDER NOW</span>
+    </a>
+
+    <div class="footer">
+      © <span>LEXNO</span> • ALL RIGHTS RESERVED
+    </div>
+  </div>
+
+  <script>
+    // ===== LOGO LOAD HANDLER =====
+    const logoImg = document.getElementById('logoImg');
+    const logoCircle = document.getElementById('logoCircle');
+    const loader = document.getElementById('loader');
+
+    let logoLoaded = false;
+    let logoFailed = false;
+    const startTime = Date.now();
+    const minLoadTime = 2200;
+
+    function logoDone(success) {
+      if (success) logoLoaded = true;
+      else {
+        logoFailed = true;
+        logoCircle.classList.add('error');
+      }
+      checkAndHideLoader();
+    }
+
+    function checkAndHideLoader() {
+      const elapsed = Date.now() - startTime;
+      const remaining = Math.max(0, minLoadTime - elapsed);
+      setTimeout(() => loader.classList.add('hidden'), remaining);
+    }
+
+    logoImg.addEventListener('load', () => logoDone(true));
+    logoImg.addEventListener('error', () => logoDone(false));
+
+    if (logoImg.complete) {
+      if (logoImg.naturalWidth > 0) logoDone(true);
+      else logoDone(false);
+    }
+
+    setTimeout(() => {
+      if (!logoLoaded && !logoFailed) logoDone(false);
+    }, 4000);
+
+    setTimeout(() => loader.classList.add('hidden'), 6000);
+
+    // ===== VIDEO LATAR =====
+    const bgVideo = document.getElementById('bgVideo');
+    const bgPlay = document.getElementById('bgPlay');
+
+    function tryBgPlay() {
+      bgVideo.muted = true;
+      const p = bgVideo.play();
+      if (p !== undefined) {
+        p.then(() => bgPlay.classList.remove('show'))
+         .catch(() => bgPlay.classList.add('show'));
+      }
+    }
+
+    window.addEventListener('load', tryBgPlay);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) tryBgPlay();
+    });
+
+    bgVideo.addEventListener('ended', () => {
+      bgVideo.currentTime = 0;
+      bgVideo.play();
+    });
+
+    bgPlay.addEventListener('click', () => {
+      bgVideo.muted = true;
+      bgVideo.play().then(() => bgPlay.classList.remove('show'));
+    });
+
+    // ===== VIDEO BANNER ATAS =====
+    document.querySelectorAll('.banner video').forEach(v => {
+      v.muted = true;
+      v.play().catch(() => {});
+      v.addEventListener('ended', () => {
+        v.currentTime = 0;
+        v.play();
+      });
+    });
+
+    // ===== FITUR MUSIK =====
+    const music = document.getElementById('bgMusic');
+    const musicToggle = document.getElementById('musicToggle');
+    const musicProgressFill = document.getElementById('musicProgressFill');
+    const musicTime = document.getElementById('musicTime');
+    const musicHint = document.getElementById('musicHint');
+
+    function formatTime(sec) {
+      if (isNaN(sec)) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s.toString().padStart(2, '0')}`;
+    }
+
+    // Coba autoplay
+    function tryAutoPlay() {
+      const p = music.play();
+      if (p !== undefined) {
+        p.then(() => {
+          musicToggle.classList.add('playing');
+          musicHint.classList.remove('show');
+        }).catch(() => {
+          // Autoplay diblokir → tampilkan hint
+          musicHint.classList.add('show');
+        });
+      }
+    }
+
+    // Toggle play/pause
+    musicToggle.addEventListener('click', () => {
+      if (music.paused) {
+        music.play().then(() => {
+          musicToggle.classList.add('playing');
+          musicHint.classList.remove('show');
+        }).catch(() => {});
+      } else {
+        music.pause();
+        musicToggle.classList.remove('playing');
+      }
+    });
+
+    // Klik hint → play
+    musicHint.addEventListener('click', () => {
+      music.play().then(() => {
+        musicToggle.classList.add('playing');
+        musicHint.classList.remove('show');
+      }).catch(() => {});
+    });
+
+    // Klik di mana saja di halaman → coba play (jika belum play)
+    document.addEventListener('click', (e) => {
+      // Jangan trigger kalau klik tombol music toggle atau hint (sudah di-handle)
+      if (e.target.closest('.music-toggle') || e.target.closest('.music-hint')) return;
+      if (music.paused && !music.ended) {
+        music.play().then(() => {
+          musicToggle.classList.add('playing');
+          musicHint.classList.remove('show');
+        }).catch(() => {});
+      }
+    }, { once: false });
+
+    // Update progress bar
+    music.addEventListener('timeupdate', () => {
+      if (music.duration) {
+        const percent = (music.currentTime / music.duration) * 100;
+        musicProgressFill.style.width = percent + '%';
+        musicTime.textContent = `${formatTime(music.currentTime)} / ${formatTime(music.duration)}`;
+      }
+    });
+
+    // Update saat metadata loaded
+    music.addEventListener('loadedmetadata', () => {
+      musicTime.textContent = `0:00 / ${formatTime(music.duration)}`;
+    });
+
+    // Error handling
+    music.addEventListener('error', () => {
+      musicTime.textContent = 'Error load';
+      musicHint.classList.remove('show');
+    });
+
+    // Reset progress saat loop
+    music.addEventListener('ended', () => {
+      musicProgressFill.style.width = '0%';
+    });
+
+    // Coba autoplay saat halaman siap
+    window.addEventListener('load', () => {
+      setTimeout(tryAutoPlay, 500);
+    });
+
+    // Coba lagi saat visibility change (user balik ke tab)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && music.paused) {
+        tryAutoPlay();
+      }
+    });
+  </script>
+
+</body>
+</html>
